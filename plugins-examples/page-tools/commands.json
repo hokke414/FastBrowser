@@ -1,0 +1,12 @@
+[
+  {
+    "id": "copy-quote",
+    "title": "選択テキストをMarkdown引用としてコピー",
+    "script": "(function(){var t=String(window.getSelection&&window.getSelection().toString()||'').trim();if(!t){t=document.title;}var q=t.split(/\\r?\\n/).map(function(l){return '> '+l;}).join('\\n');navigator.clipboard.writeText(q).catch(function(){});})()"
+  },
+  {
+    "id": "copy-title-url",
+    "title": "ページタイトルとURLをコピー",
+    "script": "(function(){navigator.clipboard.writeText(document.title+'\\n'+location.href).catch(function(){});})()"
+  }
+]

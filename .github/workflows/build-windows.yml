@@ -1,0 +1,75 @@
+name: Build Windows app
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build .exe + NSIS/MSI installers
+        run: npm run build:win
+
+      - name: Collect artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          $nsis = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" -ErrorAction SilentlyContinue
+          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
+          $exe = Get-ChildItem "src-tauri/target/release" -Filter "fastbrowser.exe" -ErrorAction SilentlyContinue
+          if (-not $nsis) { throw "NSIS installer not found" }
+          if (-not $msi) { throw "MSI installer not found" }
+          if (-not $exe) { throw "fastbrowser.exe not found" }
+          Copy-Item $nsis.FullName dist-win/
+          Copy-Item $msi.FullName dist-win/
+          Copy-Item $exe.FullName dist-win/
+          Get-ChildItem dist-win
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: FastBrowser-windows-x64
+          path: |
+            dist-win/*-setup.exe
+            dist-win/*.msi
+            dist-win/fastbrowser.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: FastBrowser ${{ github.ref_name }}
+          draft: true
+          files: |
+            dist-win/*-setup.exe
+            dist-win/*.msi
+            dist-win/fastbrowser.exe

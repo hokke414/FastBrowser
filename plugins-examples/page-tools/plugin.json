@@ -1,0 +1,13 @@
+{
+  "id": "page-tools",
+  "name": "Page Tools",
+  "version": "0.1.0",
+  "description": "選択テキストをMarkdown引用としてコピーするコマンドと、簡易メモ用のサイドパネルを追加します。",
+  "permissions": ["inject_js", "commands", "panel"],
+  "matches": ["https://*/*"],
+  "entry": {
+    "js": "content.js",
+    "commands": "commands.json",
+    "panel": "panel.html"
+  }
+}

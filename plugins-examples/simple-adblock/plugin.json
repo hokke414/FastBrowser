@@ -1,0 +1,12 @@
+{
+  "id": "simple-adblock",
+  "name": "Simple Ad Blocker",
+  "version": "0.1.0",
+  "description": "URLパターン一致で広告・トラッカーを遮断し、煩わしい広告枠を非表示にします。",
+  "permissions": ["block_rules", "inject_css"],
+  "matches": ["https://*/*", "http://*/*"],
+  "entry": {
+    "rules": "rules.json",
+    "css": "cosmetic.css"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "rules": [
+    "*://*.doubleclick.net/*",
+    "*://*.googlesyndication.com/*",
+    "*://*.google-analytics.com/*",
+    "*://*.adservice.google.com/*",
+    "*://*.amazon-adsystem.com/*",
+    "||googletagmanager.com^",
+    "||googlesyndication.com^",
+    "||doubleclick.net^"
+  ]
+}

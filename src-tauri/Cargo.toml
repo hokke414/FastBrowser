@@ -1,0 +1,35 @@
+[package]
+name = "fastbrowser"
+version = "0.1.0"
+description = "FastBrowser — an ultra-lightweight Vivaldi-like browser built on Tauri v2"
+authors = ["hokke414"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "fastbrowser_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "fastbrowser"
+path = "src/main.rs"
+
+[features]
+default = ["tauri-app"]
+tauri-app = ["dep:tauri", "dep:reqwest"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+percent-encoding = "2"
+http = "1"
+
+tauri = { version = "2", features = ["unstable"], optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["native-tls"], optional = true }
