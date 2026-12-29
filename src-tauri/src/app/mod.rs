@@ -10,6 +10,8 @@ use state::{lock, reconcile, AppState};
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("kplug", |ctx, request| {
             state::handle_plugin_protocol(ctx, request)
         })

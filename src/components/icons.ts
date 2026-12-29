@@ -23,7 +23,8 @@ export type IconName =
   | 'link'
   | 'file'
   | 'clock'
-  | 'bookmark';
+  | 'bookmark'
+  | 'download';
 
 const paths: Record<IconName, string> = {
   back: '<path d="M15 18l-6-6 6-6"/>',
@@ -51,6 +52,7 @@ const paths: Record<IconName, string> = {
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  download: '<path d="M12 4v11m0 0l-4-4m4 4l4-4M4 20h16"/>',
 };
 
 export function icon(name: IconName, className = ''): string {

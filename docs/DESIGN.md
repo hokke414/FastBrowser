@@ -70,6 +70,7 @@ Windows PC ──(SSH)──▶ home-server (Linux: コード編集 / cargo test
 | β（Phase 2） | 2 画面分割（タイリング） | 実装済み。`Ctrl+Shift+D` |
 | β（Phase 2） | クイックコマンド（`Ctrl+K`） | 実装済み。タブ検索・URL 移動・ブックマーク・履歴・プラグインコマンド・操作 |
 | β（Phase 3） | 独自プラグイン導入・管理 | 実装済み。`.kplug` の D&D / URL / ファイル選択、権限確認、ON/OFF、削除 |
+| β（追加） | Tauri Updater（署名付き自動更新） | 実装済み。設定画面から確認・インストール・再起動。GitHub Actions で `latest.json` / `.sig` を生成 |
 | 【将来】 | macOS 向け `.dmg` ビルド対応 | 未実装（同じ Tauri コードで対応可能な構成） |
 | 【将来】 | マウスジェスチャー・プロファイル分離 | 未実装 |
 | やらないこと | Chrome 拡張（`.crx`）互換 | 対象外 |
@@ -177,7 +178,7 @@ ZIP アーカイブに拡張子 `.kplug` を付けた単一ファイル。ブラ
 | U-1 | プロダクト名とプラグイン拡張子 | 「FastBrowser」/ `.kplug` を仮採用 |
 | U-2 | UI フロントエンドの選定 | Vanilla TypeScript + Vite を採用（超軽量・依存最小） |
 | U-3 | Windows インストーラーのビルド方式 | GitHub Actions `windows-latest` + Tauri CLI（NSIS / MSI）を採用 |
-| U-4 | GitHub リポジトリ名と公開範囲 | `/home/ryo/dev/browzer` で初期化。リモート作成・公開は未実施 |
+| U-4 | GitHub リポジトリ名と公開範囲 | `hokke414/FastBrowser` を Private リポジトリとして作成し、`/home/ryo/dev/browzer` から push |
 | U-5 | 最初に作る公式プラグイン 1 本目 | サンプルとして `simple-adblock` と `page-tools` を同梱（公式採用は未確定） |
 
 ## 10. 実装上の差分・制限（仕様からの変更点）
@@ -219,6 +220,13 @@ ZIP アーカイブに拡張子 `.kplug` を付けた単一ファイル。ブラ
    - 3 秒周期のバックグラウンドスレッドが、アクティブ/分割表示中のタブを除くアクティブワークスペースのタブを最終操作時刻から `sleepTimeoutSecs` 経過で休止します。非アクティブワークスペースのタブは切替時に即時休止します。
    - `sleepTimeoutSecs = 0` で自動休止を無効化します。
 
-10. **履歴・ブックマーク・検索インデックス**
+10. **Tauri Updater（自動更新）**
+    - `tauri-plugin-updater` と `tauri-plugin-process` を導入し、capability `ui` に `updater:default` / `process:allow-restart` を付与しています（UI WebView のみ）。
+    - `bundle.createUpdaterArtifacts = true`、`plugins.updater.pubkey` に生成した公開鍵、`endpoints` に `https://github.com/hokke414/FastBrowser/releases/latest/download/latest.json`、Windows の `installMode` は `passive` を設定しています。
+    - 署名用の秘密鍵はリポジトリ外（`~/.config/fastbrowser/updater.key`）に保存し、GitHub Actions の Secrets `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` に登録しています。
+    - `v*` タグのビルドで NSIS インストーラーの `.sig` から `latest.json` を生成し、ドラフト Release にアップロードします。
+    - 制限: リポジトリが Private の場合、GitHub Releases の URL は未認証では取得できないため、アプリ内の更新確認は認証エラーになります。実配信時は公開の更新エンドポイント（署名済み `latest.json`）を用意するか、リポジトリを公開する必要があります。またドラフト Release は `releases/latest/download/latest.json` に反映されないため、配信前に Release を公開する必要があります。
+
+11. **履歴・ブックマーク・検索インデックス**
     - `browser.db` に `history` / `bookmarks` / `command_index` テーブルを作成し、ページ読み込み完了時に履歴を記録、タイトル変更時に最新履歴とインデックスを更新します。
     - クイックコマンドは `command_index` の LIKE 検索でブックマーク・履歴・プラグインコマンドを取得し、タブ・操作コマンドは UI 側の現在状態から合成します。

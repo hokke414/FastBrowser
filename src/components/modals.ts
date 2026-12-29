@@ -1,3 +1,6 @@
+import { relaunch } from '@tauri-apps/plugin-process';
+import { check } from '@tauri-apps/plugin-updater';
+import type { Update } from '@tauri-apps/plugin-updater';
 import { api } from '../api';
 import type {
   AppSnapshot,
@@ -54,6 +57,15 @@ let root: HTMLElement;
 let ctrl: ModalController;
 let activeModal: ModalKind = null;
 let previewToken: string | null = null;
+let pendingUpdate: Update | null = null;
+
+function releasePendingUpdate() {
+  if (pendingUpdate) {
+    const update = pendingUpdate;
+    pendingUpdate = null;
+    update.close().catch(() => {});
+  }
+}
 
 function setActive(kind: ModalKind) {
   activeModal = kind;
@@ -94,6 +106,7 @@ export function closeModal() {
     previewToken = null;
     api.cancelPluginStage(token).catch(() => {});
   }
+  releasePendingUpdate();
   setActive(null);
 }
 
@@ -587,6 +600,7 @@ async function refreshSettings() {
 }
 
 function mountSettings(state: AppSnapshot) {
+  releasePendingUpdate();
   const shortcuts = { ...DEFAULT_SHORTCUTS, ...state.config.shortcuts };
   const shortcutRows = SHORTCUT_META.map(
     ([key, label]) => `
@@ -653,6 +667,17 @@ function mountSettings(state: AppSnapshot) {
           </div>
         </section>
         <section class="settings-section">
+          <h2>アップデート</h2>
+          <div class="update-box">
+            <div class="update-info">
+              <div class="update-title">アプリの更新を確認</div>
+              <div class="update-desc">署名付きの最新リリースを確認し、見つかった場合はダウンロードしてインストールします。</div>
+            </div>
+            <button id="update-check-btn" class="ghost-btn">${icon('reload')}<span>アップデートを確認</span></button>
+          </div>
+          <div id="update-status" class="update-status hidden"></div>
+        </section>
+        <section class="settings-section">
           <h2>ワークスペース</h2>
           <div class="workspace-manage-list">${wsRows}</div>
           <div class="workspace-create-row">
@@ -685,6 +710,85 @@ function mountSettings(state: AppSnapshot) {
       .then(() => ctrl.toast('設定を保存しました', 'success'))
       .catch(reportError);
   });
+
+  const updateBtn = root.querySelector<HTMLButtonElement>('#update-check-btn');
+  const updateStatus = root.querySelector<HTMLElement>('#update-status');
+  if (updateBtn && updateStatus) {
+    const resetUpdateBtn = () => {
+      updateBtn.disabled = false;
+      updateBtn.innerHTML = `${icon('reload')}<span>アップデートを確認</span>`;
+    };
+    updateBtn.addEventListener('click', async () => {
+      releasePendingUpdate();
+      updateBtn.disabled = true;
+      updateBtn.innerHTML = `${icon('reload')}<span>確認中...</span>`;
+      updateStatus.classList.remove('hidden');
+      updateStatus.innerHTML = `<span class="update-muted">最新リリースを確認しています...</span>`;
+      try {
+        const update = await check();
+        if (!update) {
+          updateStatus.innerHTML = `<span class="update-ok">${icon('check')}<span>最新バージョンです。</span></span>`;
+          resetUpdateBtn();
+          return;
+        }
+        pendingUpdate = update;
+        updateStatus.innerHTML = `
+          <div class="update-found">
+            <div class="update-found-head">${icon('bolt')}<span><strong>v${esc(update.version)}</strong> が利用可能です</span></div>
+            ${update.currentVersion ? `<div class="update-muted">現在のバージョン: v${esc(update.currentVersion)}</div>` : ''}
+            ${update.body ? `<div class="update-notes">${esc(update.body)}</div>` : ''}
+            <div id="update-progress" class="update-muted"></div>
+            <div class="update-actions">
+              <button id="update-install-btn" class="primary-btn">${icon('download')}<span>ダウンロードしてインストール</span></button>
+            </div>
+          </div>`;
+        resetUpdateBtn();
+        const installBtn = updateStatus.querySelector<HTMLButtonElement>('#update-install-btn');
+        const progressEl = updateStatus.querySelector<HTMLElement>('#update-progress');
+        installBtn?.addEventListener('click', async () => {
+          if (!pendingUpdate) return;
+          installBtn.disabled = true;
+          installBtn.innerHTML = `<span>ダウンロード中...</span>`;
+          let downloaded = 0;
+          let contentLength: number | undefined;
+          const renderProgress = (suffix = '') => {
+            if (!progressEl) return;
+            if (contentLength && contentLength > 0) {
+              const pct = Math.min(100, Math.round((downloaded / contentLength) * 100));
+              progressEl.textContent = `ダウンロード中... ${pct}%（${(downloaded / 1024 / 1024).toFixed(1)} / ${(contentLength / 1024 / 1024).toFixed(1)} MB）${suffix}`;
+            } else {
+              progressEl.textContent = `ダウンロード中... ${(downloaded / 1024 / 1024).toFixed(1)} MB${suffix}`;
+            }
+          };
+          try {
+            await pendingUpdate.downloadAndInstall((event) => {
+              if (event.event === 'Started') {
+                contentLength = event.data.contentLength;
+                renderProgress();
+              } else if (event.event === 'Progress') {
+                downloaded += event.data.chunkLength;
+                renderProgress();
+              } else if (event.event === 'Finished') {
+                if (progressEl) progressEl.textContent = 'ダウンロード完了。インストールしています...';
+              }
+            });
+            pendingUpdate = null;
+            if (progressEl) progressEl.textContent = 'インストール完了。アプリを再起動します...';
+            ctrl.toast('アップデートをインストールしました', 'success');
+            await relaunch();
+          } catch (err) {
+            reportError(err);
+            if (progressEl) progressEl.textContent = `更新に失敗しました: ${errorMessage(err)}`;
+            installBtn.disabled = false;
+            installBtn.innerHTML = `${icon('download')}<span>再試行</span>`;
+          }
+        });
+      } catch (err) {
+        updateStatus.innerHTML = `<span class="update-error">${icon('close')}<span>更新を確認できませんでした: ${esc(errorMessage(err))}</span></span>`;
+        resetUpdateBtn();
+      }
+    });
+  }
 
   root.querySelector<HTMLButtonElement>('#new-workspace-btn')?.addEventListener('click', () => {
     const input = root.querySelector<HTMLInputElement>('#new-workspace-name');

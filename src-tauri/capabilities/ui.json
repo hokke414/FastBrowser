@@ -37,6 +37,8 @@
     "allow-cancel-plugin-stage",
     "allow-set-plugin-enabled",
     "allow-remove-plugin",
-    "allow-run-plugin-command"
+    "allow-run-plugin-command",
+    "updater:default",
+    "process:allow-restart"
   ]
 }

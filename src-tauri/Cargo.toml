@@ -16,7 +16,7 @@ path = "src/main.rs"
 
 [features]
 default = ["tauri-app"]
-tauri-app = ["dep:tauri", "dep:reqwest"]
+tauri-app = ["dep:tauri", "dep:reqwest", "dep:tauri-plugin-updater", "dep:tauri-plugin-process"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -32,4 +32,6 @@ percent-encoding = "2"
 http = "1"
 
 tauri = { version = "2", features = ["unstable"], optional = true }
+tauri-plugin-updater = { version = "2", optional = true }
+tauri-plugin-process = { version = "2", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["native-tls"], optional = true }

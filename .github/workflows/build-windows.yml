@@ -36,30 +36,77 @@ jobs:
         run: npm ci
 
       - name: Build .exe + NSIS/MSI installers
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run build:win
 
       - name: Collect artifacts
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-win | Out-Null
-          $nsis = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" -ErrorAction SilentlyContinue
-          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
-          $exe = Get-ChildItem "src-tauri/target/release" -Filter "fastbrowser.exe" -ErrorAction SilentlyContinue
+          $nsis = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $exe = Get-ChildItem "src-tauri/target/release" -Filter "fastbrowser.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $nsis) { throw "NSIS installer not found" }
           if (-not $msi) { throw "MSI installer not found" }
           if (-not $exe) { throw "fastbrowser.exe not found" }
-          Copy-Item $nsis.FullName dist-win/
+          $nsisSig = Get-Item "$($nsis.FullName).sig" -ErrorAction SilentlyContinue
+          if (-not $nsisSig) {
+            throw "Updater signature not found: $($nsis.Name).sig — TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD が GitHub Secrets に設定されているか確認してください。"
+          }
+          $assetName = ($nsis.BaseName -replace '\s+', '.') + $nsis.Extension
+          Copy-Item $nsis.FullName (Join-Path "dist-win" $assetName)
+          Copy-Item $nsisSig.FullName (Join-Path "dist-win" "$assetName.sig")
           Copy-Item $msi.FullName dist-win/
+          $msiSig = Get-Item "$($msi.FullName).sig" -ErrorAction SilentlyContinue
+          if ($msiSig) { Copy-Item $msiSig.FullName dist-win/ }
           Copy-Item $exe.FullName dist-win/
+
+          if ("${{ github.ref }}".StartsWith("refs/tags/")) {
+            $version = (Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json).version
+            $tag = "${{ github.ref_name }}"
+            $latest = [ordered]@{
+              version = $version
+              notes = "FastBrowser $version"
+              pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+              platforms = [ordered]@{
+                "windows-x86_64" = [ordered]@{
+                  signature = (Get-Content $nsisSig.FullName -Raw).Trim()
+                  url = "https://github.com/hokke414/FastBrowser/releases/download/$tag/$assetName"
+                }
+              }
+            }
+            $latest | ConvertTo-Json -Depth 5 | Set-Content "dist-win/latest.json" -Encoding utf8
+            Write-Host "Updater manifest:"
+            Get-Content "dist-win/latest.json"
+          }
           Get-ChildItem dist-win
 
-      - name: Upload artifacts
+      - name: Upload artifacts (tag build with updater manifest)
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@v4
         with:
           name: FastBrowser-windows-x64
           path: |
             dist-win/*-setup.exe
+            dist-win/*-setup.exe.sig
             dist-win/*.msi
+            dist-win/*.msi.sig
+            dist-win/fastbrowser.exe
+            dist-win/latest.json
+          if-no-files-found: error
+
+      - name: Upload artifacts (manual build)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: FastBrowser-windows-x64
+          path: |
+            dist-win/*-setup.exe
+            dist-win/*-setup.exe.sig
+            dist-win/*.msi
+            dist-win/*.msi.sig
             dist-win/fastbrowser.exe
           if-no-files-found: error
 
@@ -71,5 +118,8 @@ jobs:
           draft: true
           files: |
             dist-win/*-setup.exe
+            dist-win/*-setup.exe.sig
             dist-win/*.msi
+            dist-win/*.msi.sig
             dist-win/fastbrowser.exe
+            dist-win/latest.json

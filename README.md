@@ -10,6 +10,7 @@
 - クイックコマンド（`Ctrl+K`）
 - 独自プラグイン（`.kplug` = ZIP）のドラッグ＆ドロップ / URL / ファイル導入、ON/OFF、権限確認
 - キーボードショートカット（`Ctrl+T` / `Ctrl+W` / `Ctrl+L` / `Ctrl+K` / `Ctrl+B` / `Ctrl+Shift+D` / `Ctrl+R`）
+- Tauri Updater による署名付きアップデート（設定画面の「アップデートを確認」から実行）
 
 要件定義書: `docs/DESIGN.md`（Notion 設計書 v0.1 の内容と実装上の差分・制限を記録）
 
@@ -49,6 +50,17 @@ Linux の home-server には GUI / WebKitGTK 開発パッケージがないた�
 - ポータブル実行ファイル: `src-tauri/target/release/fastbrowser.exe`
 
 実行後の Artifact または Release からダウンロードできます。
+
+### アップデーター（Tauri Updater）
+
+- `tauri-plugin-updater` / `tauri-plugin-process` を導入し、`bundle.createUpdaterArtifacts = true` で署名付き更新アーティファクトを生成します。
+- 設定画面の「アップデート」→「アップデートを確認」から最新リリースを確認し、ダウンロード・インストール・再起動を行えます。
+- 署名鍵はリポジトリ外の `~/.config/fastbrowser/updater.key`（パスワードは `updater.key.password`）に保存しています（秘密鍵は絶対にコミットしないでください）。公開鍵は `src-tauri/tauri.conf.json` の `plugins.updater.pubkey` に設定済みです。
+- GitHub Actions では以下の Secrets を使用します（設定済み）。
+  - `TAURI_SIGNING_PRIVATE_KEY`
+  - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+- `v*` タグを push すると Windows ビルドが走り、`latest.json` と `.sig` を含むドラフト Release が作成されます。アプリの更新先は `https://github.com/hokke414/FastBrowser/releases/latest/download/latest.json` です。
+- **注意（プライベートリポジトリ）**: GitHub Releases のアセットはプライベートリポジトリでは未認証ダウンロードできないため、アプリ内のアップデート確認は現状そのままでは認証エラーになります。実運用では (1) リポジトリを公開する、(2) 更新用の公開エンドポイント（署名済み `latest.json` とインストーラーを配信）を用意して `endpoints` を変更する、(3) 認証ヘッダーを安全に注入する専用更新サーバーを使う、のいずれかが必要です。なお Release はドラフトで作られるため、更新配信前に手動で公開する必要もあります。
 
 ## データ保存先
 
