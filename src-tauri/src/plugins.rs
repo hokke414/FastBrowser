@@ -888,6 +888,39 @@ const INIT_SCRIPT_TEMPLATE: &str = r#"(function () {
     }
   } catch (e) {}
 
+  try {
+    var mediaKey = function () {
+      return '__fastbrowser_media__:' + location.href.split('#')[0];
+    };
+    var mediaTimer = null;
+    document.addEventListener('timeupdate', function (e) {
+      var m = e.target;
+      if (!m || (m.tagName !== 'VIDEO' && m.tagName !== 'AUDIO')) return;
+      if (!(m.currentTime > 1)) return;
+      if (mediaTimer) return;
+      mediaTimer = setTimeout(function () {
+        mediaTimer = null;
+        try {
+          localStorage.setItem(mediaKey(), JSON.stringify({ t: m.currentTime }));
+        } catch (err) {}
+      }, 1000);
+    }, true);
+    document.addEventListener('loadedmetadata', function (e) {
+      var m = e.target;
+      if (!m || m.tagName !== 'VIDEO' || m.__fastbrowserRestored) return;
+      try {
+        var raw = localStorage.getItem(mediaKey());
+        if (!raw) return;
+        var saved = JSON.parse(raw);
+        var t = Number(saved && saved.t);
+        if (isFinite(t) && t > 2 && isFinite(m.duration) && t < m.duration - 2) {
+          m.__fastbrowserRestored = true;
+          m.currentTime = t;
+        }
+      } catch (err) {}
+    }, true);
+  } catch (e) {}
+
   function comboMatches(combo, e) {
     var parts = String(combo || '').split('+').map(function (s) { return s.trim(); }).filter(Boolean);
     if (!parts.length) return false;

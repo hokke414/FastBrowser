@@ -20,6 +20,7 @@ export interface Workspace {
 
 export interface Config {
   sleepTimeoutSecs: number;
+  sleepMediaTabs: boolean;
   searchEngine: string;
   shortcuts: Record<string, string>;
 }

@@ -1,6 +1,6 @@
 [package]
 name = "fastbrowser"
-version = "0.1.0"
+version = "0.1.1"
 description = "FastBrowser — an ultra-lightweight Vivaldi-like browser built on Tauri v2"
 authors = ["hokke414"]
 edition = "2021"
@@ -35,3 +35,7 @@ tauri = { version = "2", features = ["unstable"], optional = true }
 tauri-plugin-updater = { version = "2", optional = true }
 tauri-plugin-process = { version = "2", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["native-tls"], optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"

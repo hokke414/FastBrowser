@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -90,6 +90,10 @@ pub struct Inner {
     pub content_hidden: bool,
     pub started: bool,
     pub staged: HashMap<String, PluginPreview>,
+    /// Awake tabs that were foreground (active/secondary) at the last reconcile.
+    pub foreground_tabs: HashSet<String>,
+    /// WebViews currently switched to WebView2's low memory usage target.
+    pub low_memory_tabs: HashSet<String>,
 }
 
 impl Inner {
@@ -177,6 +181,8 @@ impl AppState {
             content_hidden: false,
             started: false,
             staged: HashMap::new(),
+            foreground_tabs: HashSet::new(),
+            low_memory_tabs: HashSet::new(),
         };
         inner.persist_ws();
         inner.persist_config();
@@ -645,6 +651,8 @@ pub fn reconcile(app: &AppHandle) {
 
     // 7. Apply bounds and visibility, then register handles.
     let mut actions: Vec<WebviewAction> = Vec::new();
+    let mut memory_changes: Vec<(Webview, bool)> = Vec::new();
+    let mut media_checks: Vec<(String, u64, Webview)> = Vec::new();
     {
         let mut inner = lock(&state.inner);
         for (tab_id, generation, webview) in created {
@@ -701,6 +709,48 @@ pub fn reconcile(app: &AppHandle) {
             .map(|w| w.panel_visible)
             .unwrap_or(false);
         let content_hidden = inner.content_hidden;
+
+        // Foreground / low-memory tracking for awake content webviews.
+        let awake_keys: HashSet<String> = inner.awake.keys().cloned().collect();
+        inner.low_memory_tabs.retain(|id| awake_keys.contains(id));
+        let live_tabs: Vec<(String, Webview)> = inner
+            .awake
+            .iter()
+            .map(|(id, webview)| (id.clone(), webview.clone()))
+            .collect();
+        for (tab_id, webview) in live_tabs {
+            let is_foreground = active_tab.as_deref() == Some(tab_id.as_str())
+                || secondary_tab.as_deref() == Some(tab_id.as_str());
+            let desired_low = !is_foreground;
+            let is_low = inner.low_memory_tabs.contains(&tab_id);
+            if desired_low && !is_low {
+                inner.low_memory_tabs.insert(tab_id.clone());
+                memory_changes.push((webview, true));
+            } else if !desired_low && is_low {
+                inner.low_memory_tabs.remove(&tab_id);
+                memory_changes.push((webview, false));
+            }
+        }
+        let desired_foreground: HashSet<String> = inner
+            .awake
+            .keys()
+            .filter(|id| {
+                active_tab.as_deref() == Some(id.as_str())
+                    || secondary_tab.as_deref() == Some(id.as_str())
+            })
+            .cloned()
+            .collect();
+        let previous_foreground =
+            std::mem::replace(&mut inner.foreground_tabs, desired_foreground.clone());
+        let media_saver_enabled = inner.config.sleep_media_tabs;
+        if media_saver_enabled {
+            for id in previous_foreground.difference(&desired_foreground) {
+                if let Some(webview) = inner.awake.get(id) {
+                    let generation = inner.tab_generations.get(id).copied().unwrap_or(0);
+                    media_checks.push((id.clone(), generation, webview.clone()));
+                }
+            }
+        }
 
         if let Some(layout) = &layout {
             let pane0 = layout.panes.first().copied();
@@ -773,8 +823,116 @@ pub fn reconcile(app: &AppHandle) {
         }
     }
 
+    for (webview, low) in memory_changes {
+        set_webview_memory_level(&webview, low);
+    }
+    for (tab_id, generation, webview) in media_checks {
+        schedule_background_media_check(app, tab_id, generation, webview);
+    }
+
     emit_state(app);
 }
+
+const MEDIA_PAUSE_SCRIPT: &str = r#"(function () {
+  try {
+    var media = document.querySelectorAll('video,audio');
+    var playing = false;
+    var key = '__fastbrowser_media__:' + location.href.split('#')[0];
+    for (var i = 0; i < media.length; i++) {
+      var item = media[i];
+      if (!item.paused && !item.ended) {
+        playing = true;
+        try {
+          if (item.currentTime > 1) {
+            localStorage.setItem(key, JSON.stringify({ t: item.currentTime }));
+          }
+        } catch (e) {}
+      }
+      try { item.pause(); } catch (e) {}
+    }
+    return playing ? '1' : '0';
+  } catch (e) {
+    return '0';
+  }
+})()"#;
+
+fn schedule_background_media_check(
+    app: &AppHandle,
+    tab_id: String,
+    generation: u64,
+    webview: Webview,
+) {
+    let app_cb = app.clone();
+    let _ = webview.eval_with_callback(MEDIA_PAUSE_SCRIPT, move |result| {
+        let value = result.trim().trim_matches('"');
+        let was_playing = value == "1" || value == "true";
+        if !was_playing {
+            return;
+        }
+        let state = app_cb.state::<AppState>();
+        let should_sleep = {
+            let inner = lock(&state.inner);
+            if !inner.config.sleep_media_tabs {
+                false
+            } else if inner.tab_generations.get(&tab_id).copied() != Some(generation) {
+                false
+            } else {
+                inner.ws.find_tab(&tab_id).is_some_and(|(ws, tab)| {
+                    let in_active_ws = ws.id == inner.ws.active_workspace_id;
+                    let is_foreground = in_active_ws
+                        && (Some(&tab.id) == ws.active_tab_id.as_ref()
+                            || Some(&tab.id) == ws.secondary_tab_id.as_ref());
+                    !is_foreground
+                })
+            }
+        };
+        if !should_sleep {
+            return;
+        }
+        let mut changed = false;
+        {
+            let mut inner = lock(&state.inner);
+            if inner.tab_generations.get(&tab_id).copied() == Some(generation) {
+                let mut mark = false;
+                if let Some(tab) = inner.ws.find_tab_mut(&tab_id) {
+                    if !tab.asleep {
+                        tab.asleep = true;
+                        mark = true;
+                    }
+                }
+                if mark {
+                    inner.persist_ws();
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            let app_reconcile = app_cb.clone();
+            std::thread::spawn(move || reconcile(&app_reconcile));
+        }
+    });
+}
+
+#[cfg(windows)]
+fn set_webview_memory_level(webview: &Webview, low: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL,
+    };
+    use windows_core::Interface;
+    let level: i32 = if low { 1 } else { 0 };
+    let _ = webview.with_webview(move |platform| unsafe {
+        let controller = platform.controller();
+        if let Ok(core) = controller.CoreWebView2() {
+            if let Ok(view) = core.cast::<ICoreWebView2_19>() {
+                let _ =
+                    view.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL(level));
+            }
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn set_webview_memory_level(_webview: &Webview, _low: bool) {}
 
 fn desired_panel_target(inner: &Inner) -> Option<(String, String, Option<String>)> {
     if !inner.started {
@@ -823,6 +981,8 @@ pub fn invalidate_webviews(app: &AppHandle) {
         if let Some(panel) = inner.panel.take() {
             to_close.push(panel.webview);
         }
+        inner.foreground_tabs.clear();
+        inner.low_memory_tabs.clear();
     }
     for webview in to_close {
         let _ = webview.close();

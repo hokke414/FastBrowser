@@ -178,6 +178,8 @@ pub fn now_secs() -> u64 {
 pub struct Config {
     #[serde(default = "default_sleep_timeout")]
     pub sleep_timeout_secs: u64,
+    #[serde(default = "default_sleep_media_tabs")]
+    pub sleep_media_tabs: bool,
     #[serde(default = "default_search_engine")]
     pub search_engine: String,
     #[serde(default = "default_shortcuts")]
@@ -186,6 +188,10 @@ pub struct Config {
 
 fn default_sleep_timeout() -> u64 {
     300
+}
+
+fn default_sleep_media_tabs() -> bool {
+    true
 }
 
 fn default_search_engine() -> String {
@@ -208,6 +214,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             sleep_timeout_secs: default_sleep_timeout(),
+            sleep_media_tabs: default_sleep_media_tabs(),
             search_engine: default_search_engine(),
             shortcuts: default_shortcuts(),
         }
@@ -316,6 +323,13 @@ mod tests {
     fn config_roundtrip_and_validation() {
         let config = Config::default();
         assert_eq!(config.sleep_timeout_secs, 300);
+        assert!(config.sleep_media_tabs);
+        let legacy: Config = serde_json::from_str(
+            r#"{"sleepTimeoutSecs":120,"searchEngine":"https://example.com/?q={query}"}"#,
+        )
+        .unwrap();
+        assert!(legacy.sleep_media_tabs);
+        assert_eq!(legacy.sleep_timeout_secs, 120);
         let mut bad = config.clone();
         bad.search_engine = "https://example.com/".into();
         assert!(bad.validate().is_err());

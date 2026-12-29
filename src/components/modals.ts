@@ -658,6 +658,11 @@ function mountSettings(state: AppSnapshot) {
               <small><code>{query}</code> を検索語に置換します。</small>
             </label>
           </div>
+          <label class="check-row">
+            <input id="cfg-sleep-media" type="checkbox" ${state.config.sleepMediaTabs ? 'checked' : ''} />
+            <span>裏に回した動画タブを一時停止して休止（メモリ節約）</span>
+          </label>
+          <small class="check-hint">動画・音声の再生中に別タブへ移動すると、自動で一時停止して WebView を破棄します。戻ったときは再生位置を復元します。</small>
           <div class="field"><span>ショートカット</span>
             <div class="shortcut-grid">${shortcutRows}</div>
             <small>例: <code>Ctrl+T</code>, <code>Ctrl+Shift+D</code>, <code>Alt+Left</code>。変更は次回のページ読み込みから反映されます。</small>
@@ -694,6 +699,7 @@ function mountSettings(state: AppSnapshot) {
 
   root.querySelector<HTMLButtonElement>('#cfg-save')?.addEventListener('click', () => {
     const sleep = Number(root.querySelector<HTMLInputElement>('#cfg-sleep')?.value ?? '');
+    const sleepMedia = root.querySelector<HTMLInputElement>('#cfg-sleep-media')?.checked ?? true;
     const search = root.querySelector<HTMLInputElement>('#cfg-search')?.value.trim() ?? '';
     const nextShortcuts: Record<string, string> = { ...shortcuts };
     root.querySelectorAll<HTMLInputElement>('[data-shortcut-key]').forEach((input) => {
@@ -702,6 +708,7 @@ function mountSettings(state: AppSnapshot) {
     });
     const config: Config = {
       sleepTimeoutSecs: Number.isFinite(sleep) ? Math.max(0, Math.floor(sleep)) : 300,
+      sleepMediaTabs: sleepMedia,
       searchEngine: search,
       shortcuts: nextShortcuts,
     };

@@ -1,7 +1,7 @@
 {
   "name": "fastbrowser",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "FastBrowser — an ultra-lightweight Vivaldi-style browser built on Tauri v2",
   "type": "module",
   "scripts": {
