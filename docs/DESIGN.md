@@ -224,8 +224,8 @@ ZIP アーカイブに拡張子 `.kplug` を付けた単一ファイル。ブラ
     - `tauri-plugin-updater` と `tauri-plugin-process` を導入し、capability `ui` に `updater:default` / `process:allow-restart` を付与しています（UI WebView のみ）。
     - `bundle.createUpdaterArtifacts = true`、`plugins.updater.pubkey` に生成した公開鍵、`endpoints` に `https://github.com/hokke414/FastBrowser/releases/latest/download/latest.json`、Windows の `installMode` は `passive` を設定しています。
     - 署名用の秘密鍵はリポジトリ外（`~/.config/fastbrowser/updater.key`）に保存し、GitHub Actions の Secrets `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` に登録しています。
-    - `v*` タグのビルドで NSIS インストーラーの `.sig` から `latest.json` を生成し、ドラフト Release にアップロードします。
-    - 制限: リポジトリが Private の場合、GitHub Releases の URL は未認証では取得できないため、アプリ内の更新確認は認証エラーになります。実配信時は公開の更新エンドポイント（署名済み `latest.json`）を用意するか、リポジトリを公開する必要があります。またドラフト Release は `releases/latest/download/latest.json` に反映されないため、配信前に Release を公開する必要があります。
+    - リポジトリは Public で運用します。`v*` タグのビルドで NSIS インストーラーの `.sig` から `latest.json` を生成し、Release を自動公開（latest に設定）します。これにより `https://github.com/hokke414/FastBrowser/releases/latest/download/latest.json` から未認証で更新情報を取得できます。
+    - 更新を配信する際はバージョンを上げて新しい `vX.Y.Z` タグを push します。署名鍵ペアは変更せず GitHub Secrets に維持する必要があります。
 
 11. **履歴・ブックマーク・検索インデックス**
     - `browser.db` に `history` / `bookmarks` / `command_index` テーブルを作成し、ページ読み込み完了時に履歴を記録、タイトル変更時に最新履歴とインデックスを更新します。
