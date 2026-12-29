@@ -59,8 +59,9 @@ Linux の home-server には GUI / WebKitGTK 開発パッケージがないた�
 - GitHub Actions では以下の Secrets を使用します（設定済み）。
   - `TAURI_SIGNING_PRIVATE_KEY`
   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
-- `v*` タグを push すると Windows ビルドが走り、`latest.json` と `.sig` を含むドラフト Release が作成されます。アプリの更新先は `https://github.com/hokke414/FastBrowser/releases/latest/download/latest.json` です。
-- **注意（プライベートリポジトリ）**: GitHub Releases のアセットはプライベートリポジトリでは未認証ダウンロードできないため、アプリ内のアップデート確認は現状そのままでは認証エラーになります。実運用では (1) リポジトリを公開する、(2) 更新用の公開エンドポイント（署名済み `latest.json` とインストーラーを配信）を用意して `endpoints` を変更する、(3) 認証ヘッダーを安全に注入する専用更新サーバーを使う、のいずれかが必要です。なお Release はドラフトで作られるため、更新配信前に手動で公開する必要もあります。
+- リポジトリは Public（`https://github.com/hokke414/FastBrowser`）で運用します。
+- `v*` タグを push すると Windows ビルドが走り、`latest.json` と `.sig` を含む Release が自動で公開（latest に設定）されます。アプリの更新先は `https://github.com/hokke414/FastBrowser/releases/latest/download/latest.json` です。
+- 新しいバージョンを配信するときは、`src-tauri/tauri.conf.json` と `package.json` のバージョンを上げて `vX.Y.Z` タグを push します（署名鍵は同じものを GitHub Secrets に維持）。
 
 ## データ保存先
 

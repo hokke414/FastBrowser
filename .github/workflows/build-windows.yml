@@ -115,7 +115,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: FastBrowser ${{ github.ref_name }}
-          draft: true
+          draft: false
+          make_latest: true
           files: |
             dist-win/*-setup.exe
             dist-win/*-setup.exe.sig

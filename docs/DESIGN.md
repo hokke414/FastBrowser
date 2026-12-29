@@ -178,7 +178,7 @@ ZIP アーカイブに拡張子 `.kplug` を付けた単一ファイル。ブラ
 | U-1 | プロダクト名とプラグイン拡張子 | 「FastBrowser」/ `.kplug` を仮採用 |
 | U-2 | UI フロントエンドの選定 | Vanilla TypeScript + Vite を採用（超軽量・依存最小） |
 | U-3 | Windows インストーラーのビルド方式 | GitHub Actions `windows-latest` + Tauri CLI（NSIS / MSI）を採用 |
-| U-4 | GitHub リポジトリ名と公開範囲 | `hokke414/FastBrowser` を Private リポジトリとして作成し、`/home/ryo/dev/browzer` から push |
+| U-4 | GitHub リポジトリ名と公開範囲 | `hokke414/FastBrowser` を Public リポジトリとして作成し、`/home/ryo/dev/browzer` から push |
 | U-5 | 最初に作る公式プラグイン 1 本目 | サンプルとして `simple-adblock` と `page-tools` を同梱（公式採用は未確定） |
 
 ## 10. 実装上の差分・制限（仕様からの変更点）
